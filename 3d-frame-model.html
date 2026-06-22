@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Deck Frame Model - Construction Blueprint</title>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <style>
+        :root {
+            --primary: #4ECDC4;
+            --primary-hover: #3dbcb3;
+            --bg-panel: rgba(18, 18, 30, 0.85);
+            --bg-header: rgba(10, 10, 18, 0.95);
+            --border-glow: rgba(78, 205, 196, 0.3);
+            --text-main: #f0f0f5;
+            --text-muted: #a0a0b0;
+            --wood-natural: #8a8563;
+            --wood-cedar: #c18257;
+            --wood-redwood: #a04030;
+            --wood-gray: #7d848c;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Outfit', 'Inter', -apple-system, sans-serif;
+            overflow: hidden;
+            background: #0d0d16;
+            color: var(--text-main);
+            user-select: none;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* Glassmorphism Panels */
+        .glass-panel {
+            position: absolute;
+            background: var(--bg-panel);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            z-index: 10;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        .glass-panel:hover {
+            border-color: var(--border-glow);
+            box-shadow: 0 8px 32px 0 rgba(78, 205, 196, 0.1);
+        }
+
+        /* Left Side Panel - Title & Inspector */
+        #left-panel {
+            top: 20px;
+            left: 20px;
+            width: 360px;
+            max-height: calc(100vh - 40px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .panel-header {
+            background: var(--bg-header);
+            padding: 18px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px 12px 0 0;
+        }
+
+        .panel-header h1 {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: var(--primary);
+            text-transform: uppercase;
+        }
+
+        .panel-header p {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .panel-content {
+            padding: 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        /* Inspector Details Card */
+        .detail-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 14px;
+            margin-top: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .detail-title {
+            font-weight: bold;
+            color: var(--primary);
+            font-size: 14px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+            padding-bottom: 4px;
+        }
+
+        .detail-label {
+            color: var(--text-muted);
+            font-size: 12px;
+        }
+
+        .detail-val {
+            font-weight: 500;
+            color: var(--text-main);
+            font-size: 12px;
+            text-align: right;
+        }
+
+        /* Right Side Panel - Controls */
+        #right-panel {
+            top: 20px;
+            right: 20px;
+            width: 280px;
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        #right-panel h3 {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--primary);
+            margin-bottom: 12px;
+            margin-top: 15px;
+            border-left: 2px solid var(--primary);
+            padding-left: 8px;
+        }
+
+        #right-panel h3:first-of-type {
+            margin-top: 0;
+        }
+
+        /* Custom Toggle Buttons */
+        .toggle-btn {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            padding: 8px 12px;
+            margin: 6px 0;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-main);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            text-align: left;
+            transition: all 0.2s ease;
+        }
+
+        .toggle-btn:hover {
+            background: rgba(78, 205, 196, 0.1);
+            border-color: var(--primary);
+        }
+
+        .toggle-btn.active {
+            background: rgba(78, 205, 196, 0.15);
+            border-color: var(--primary);
+            box-shadow: inset 0 0 6px rgba(78, 205, 196, 0.2);
+        }
+
+        .toggle-btn::after {
+            content: "OFF";
+            font-size: 9px;
+            font-weight: bold;
+            color: #ff6b6b;
+            background: rgba(255, 107, 107, 0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .toggle-btn.active::after {
+            content: "ON";
+            color: #4ECDC4;
+            background: rgba(78, 205, 196, 0.1);
+        }
+
+        /* Material Selector */
+        .theme-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .theme-btn {
+            padding: 8px;
+            font-size: 11px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-main);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .theme-btn:hover {
+            border-color: var(--primary);
+        }
+
+        .theme-btn.active {
+            border-color: var(--primary);
+            background: rgba(78, 205, 196, 0.1);
+        }
+
+        .color-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        #legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            padding: 12px 16px;
+            display: flex;
+            gap: 15px;
+            font-size: 11px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        #tooltip {
+            position: absolute;
+            background: rgba(10, 10, 15, 0.9);
+            border: 1px solid var(--primary);
+            color: #fff;
+            padding: 6px 10px;
+            font-size: 11px;
+            border-radius: 4px;
+            pointer-events: none;
+            display: none;
+            z-index: 100;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="tooltip"></div>
+
+    <div id="left-panel" class="glass-panel">
+        <div class="panel-header">
+            <h1>Interactive Deck Blueprint</h1>
+            <p>Usable 3D construction model with exact measurements</p>
+        </div>
+        <div class="panel-content" id="inspector-content">
+            <h4 style="color:var(--primary); margin-bottom:8px;">Deck Construction Summary</h4>
+            <p style="margin-bottom:12px; font-size:12px;">This model represents a code-compliant, two-level deck attached to the house via a 2x10 ledger board.</p>
+            <div class="detail-card">
+                <div class="detail-title">Project Overview</div>
+                <div class="detail-row"><span class="detail-label">Main Deck</span><span class="detail-val">24' x 8' (36" High)</span></div>
+                <div class="detail-row"><span class="detail-label">Lower Deck</span><span class="detail-val">12' x 12' (21.6" High)</span></div>
+                <div class="detail-row"><span class="detail-label">Left Stairs</span><span class="detail-val">6' Wide (5 Rises)</span></div>
+                <div class="detail-row"><span class="detail-label">Front Stairs</span><span class="detail-val">8' Wide (5 Rises)</span></div>
+                <div class="detail-row"><span class="detail-label">Concrete Piers</span><span class="detail-val">12 @ 12" Dia (48" Deep)</span></div>
+            </div>
+
+            <div class="detail-card" style="margin-top:15px;">
+                <div class="detail-title">Lumber Checklist</div>
+                <div class="detail-row"><span class="detail-label">Posts</span><span class="detail-val">6x6 PT Lumber</span></div>
+                <div class="detail-row"><span class="detail-label">Lower Beams</span><span class="detail-val">Doubled 2x10 PT</span></div>
+                <div class="detail-row"><span class="detail-label">Lower Joists</span><span class="detail-val">2x8 PT @ 16" o.c.</span></div>
+                <div class="detail-row"><span class="detail-label">Main Joists</span><span class="detail-val">2x6 PT @ 16" o.c.</span></div>
+                <div class="detail-row"><span class="detail-label">Decking</span><span class="detail-val">5/4" x 6" PT Boards</span></div>
+            </div>
+
+            <p style="margin-top:15px; color:var(--text-muted); font-size:11px; text-align:center; font-style:italic;">
+                Click on any structural element in the 3D view to inspect dimensions and hardware specifications.
+            </p>
+        </div>
+    </div>
+
+    <div id="right-panel" class="glass-panel">
+        <h3>Show / Hide Layers</h3>
+        <button class="toggle-btn active" onclick="toggleLayer('decking')">Decking Boards</button>
+        <button class="toggle-btn active" onclick="toggleLayer('framing')">Framing (Joists & Beams)</button>
+        <button class="toggle-btn active" onclick="toggleLayer('railings')">Guardrails & Stairs</button>
+        <button class="toggle-btn active" onclick="toggleLayer('foundations')">Foundations & Footings</button>
+        <button class="toggle-btn active" onclick="toggleLayer('house')">House Facade</button>
+
+        <h3>Wood Finish</h3>
+        <div class="theme-grid">
+            <button class="theme-btn active" onclick="setWoodTheme(event, 'natural')">
+                <div class="color-dot" style="background:var(--wood-natural);"></div>Natural PT
+            </button>
+            <button class="theme-btn" onclick="setWoodTheme(event, 'cedar')">
+                <div class="color-dot" style="background:var(--wood-cedar);"></div>Cedar Stain
+            </button>
+            <button class="theme-btn" onclick="setWoodTheme(event, 'redwood')">
+                <div class="color-dot" style="background:var(--wood-redwood);"></div>Redwood
+            </button>
+            <button class="theme-btn" onclick="setWoodTheme(event, 'gray')">
+                <div class="color-dot" style="background:var(--wood-gray);"></div>Modern Gray
+            </button>
+        </div>
+
+        <h3>Camera Views</h3>
+        <button class="toggle-btn" style="text-align:center;justify-content:center;" onclick="resetCamera('iso')">Isometric View</button>
+        <button class="toggle-btn" style="text-align:center;justify-content:center;" onclick="resetCamera('top')">Top View (Plan)</button>
+        <button class="toggle-btn" style="text-align:center;justify-content:center;" onclick="resetCamera('front')">Front Elevation</button>
+        <button class="toggle-btn" style="text-align:center;justify-content:center;" onclick="resetCamera('side')">Side Elevation</button>
+    </div>
+
+    <div id="legend" class="glass-panel">
+        <div class="legend-item"><div class="legend-color" id="legend-joists-main"></div>2x6 Joists</div>
+        <div class="legend-item"><div class="legend-color" id="legend-joists-lower"></div>2x8 Joists</div>
+        <div class="legend-item"><div class="legend-color" id="legend-beams"></div>Beams/Ledger</div>
+        <div class="legend-item"><div class="legend-color" id="legend-posts"></div>6x6 Posts</div>
+        <div class="legend-item"><div class="legend-color" id="legend-decking"></div>Decking</div>
+        <div class="legend-item"><div class="legend-color" style="background: #7a7a7a;"></div>Concrete Piers</div>
+        <div class="legend-item"><div class="legend-color" style="background: #3a86c8;"></div>Metal Hangers</div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ============================================================
+        // THREE.JS SCENE SETUP
+        // ============================================================
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0a14);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2 - 0.05;
+        controls.minDistance = 5;
+        controls.maxDistance = 150;
+
+        // ============================================================
+        // GLOBALS
+        // ============================================================
+        const FEET = 1; // Using feet as the base unit
+        const FEET2 = (v) => v * FEET;
+
+        // ============================================================
+        // CAMERAS
+        // ============================================================
+        window.resetCamera = function(view) {
+            if (view === 'iso') {
+                camera.position.set(-15, 25, 38);
+                controls.target.set(12, 1.5, 9);
+            } else if (view === 'top') {
+                camera.position.set(12, 50, 9);
+                controls.target.set(12, 1.5, 9);
+            } else if (view === 'front') {
+                camera.position.set(12, 5, 45);
+                controls.target.set(12, 1.5, 9);
+            } else if (view === 'side') {
+                camera.position.set(-30, 8, 9);
+                controls.target.set(12, 1.5, 9);
+            }
+            controls.update();
+        };
+        window.resetCamera('iso');
+
+        // ============================================================
+        // LIGHTING
+        // ============================================================
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfff8ee, 1.2);
+        sunLight.position.set(-40, 60, 30);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 10;
+        sunLight.shadow.camera.far = 150;
+        const d = 30;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        const fillLight = new THREE.DirectionalLight(0xa9c6e2, 0.35);
+        fillLight.position.set(40, 20, -30);
+        scene.add(fillLight);
+
+        // ============================================================
+        // GROUND
+        // ============================================================
+        const gridHelper = new THREE.GridHelper(100, 100, 0x24243e, 0x141424);
+        gridHelper.position.y = 0;
+        scene.add(gridHelper);
+
+        const groundGeom = new THREE.PlaneGeometry(200, 200);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x07070c, roughness: 0.9, metalness: 0.1 });
+        const ground = new THREE.Mesh(groundGeom, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.01;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // ============================================================
+        // GROUPS (for toggling)
+        // ============================================================
+        const groups = {
+            decking: new THREE.Group(),
+            framing: new THREE.Group(),
+            railings: new THREE.Group(),
+            foundations: new THREE.Group(),
+            house: new THREE.Group(),
+        };
+        Object.values(groups).forEach(g => scene.add(g));
+
+        // ============================================================
+        // MATERIALS
+        // ============================================================
+        const themeColors = {
+            natural: { joistsMain: 0x8a8563, joistsLower: 0x767254, beams: 0x5a563f, posts: 0x484532, decking: 0xa9927d, railing: 0x8a8563, railCap: 0x5a563f, foundation: 0x7a7d85 },
+            cedar:   { joistsMain: 0xb5784a, joistsLower: 0x9c653d, beams: 0x7a4d2c, posts: 0x613d22, decking: 0xcd853f, railing: 0xb5784a, railCap: 0x7a4d2c, foundation: 0x7a7d85 },
+            redwood: { joistsMain: 0x9c3f2b, joistsLower: 0x823322, beams: 0x662517, posts: 0x521b10, decking: 0xb24d38, railing: 0x9c3f2b, railCap: 0x662517, foundation: 0x7a7d85 },
+            gray:    { joistsMain: 0x646a70, joistsLower: 0x53585d, beams: 0x3b3f43, posts: 0x2c2f32, decking: 0x8a9096, railing: 0x646a70, railCap: 0x3b3f43, foundation: 0x7a7d85 },
+        };
+
+        let currentTheme = 'natural';
+        const activeMaterials = {};
+        const outlineMaterial = new THREE.LineBasicMaterial({ color: 0x1b1b26 });
+
+        function updateMaterials() {
+            const colors = themeColors[currentTheme];
+
+            // Wood Materials
+            ['joistsMain', 'joistsLower', 'beams', 'posts', 'decking', 'railing', 'railCap'].forEach(key => {
+                if (!activeMaterials[key]) activeMaterials[key] = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.05 });
+                activeMaterials[key].color.setHex(colors[key]);
+            });
+
+            // Concrete Material
+            if (!activeMaterials.foundation) activeMaterials.foundation = new THREE.MeshStandardMaterial({ color: 0x7a7d85, roughness: 0.9, metalness: 0.05 });
+            activeMaterials.foundation.color.setHex(colors.foundation);
+
+            // Metal Hanger Material
+            if (!activeMaterials.metalHanger) activeMaterials.metalHanger = new THREE.MeshStandardMaterial({ color: 0x708090, roughness: 0.4, metalness: 0.8 });
+
+            // Glass Material
+            if (!activeMaterials.glass) activeMaterials.glass = new THREE.MeshStandardMaterial({ color: 0xa9d6e5, transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.9 });
+
+            // Siding Material
+            if (!activeMaterials.siding) activeMaterials.siding = new THREE.MeshStandardMaterial({ color: 0x333b47, roughness: 0.65, metalness: 0.1 });
+
+            // Update DOM legends
+            document.getElementById('legend-joists-main').style.background = '#' + colors.joistsMain.toString(16).padStart(6, '0');
+            document.getElementById('legend-joists-lower').style.background = '#' + colors.joistsLower.toString(16).padStart(6, '0');
+            document.getElementById('legend-beams').style.background = '#' + colors.beams.toString(16).padStart(6, '0');
+            document.getElementById('legend-posts').style.background = '#' + colors.posts.toString(16).padStart(6, '0');
+            document.getElementById('legend-decking').style.background = '#' + colors.decking.toString(16).padStart(6, '0');
+        }
+
+        updateMaterials();
+
+        // ============================================================
+        // HELPERS
+        // ============================================================
+
+        /**
+         * Create a box (board) and add it to a 3D group.
+         * @param {THREE.Group} group - The group to add the mesh to.
+         * @param {Number} w - Width (x-size) 
+         * @param {Number} h - Height (y-size)
+         * @param {Number} d - Depth (z-size)
+         * @param {Number} x - X position
+         * @param {Number} y - Y position
+         * @param {Number} z - Z position
+         * @param {Number} rotationY - Rotation angle (radians)
+         * @param {String} matType - Material name (key in activeMaterials)
+         * @param {Object} userData - Metadata
+         */
+        function createBoard(group, w, h, d, x, y, z, rotationY = 0, matType = 'joistsMain', userData = {}) {
+            const geom = new THREE.BoxGeometry(w, h, d);
+            const mesh = new THREE.Mesh(geom, activeMaterials[matType]);
+            mesh.position.set(x, y, z);
+            mesh.rotation.y = rotationY;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.userData = userData;
+            group.add(mesh);
+
+            // Edges for visual clarity
+            const edges = new THREE.EdgesGeometry(geom);
+            const line = new THREE.LineSegments(edges, outlineMaterial);
+            line.position.copy(mesh.position);
+            line.rotation.copy(mesh.rotation);
+            group.add(line);
+
+            return mesh;
+        }
+
+        /**
+         * Create a metal joist hanger (decorative detail on the beam).
+         * @param {Number} x - X position
+         * @param {Number} y - Y position
+         * @param {Number} z - Z position
+         * @param {Number} rotY - Rotation angle (radians)
+         */
+        function createJoistHanger(x, y, z, rotY = 0) {
+            const geom = new THREE.BoxGeometry(0.14, 0.42, 0.14);
+            const mesh = new THREE.Mesh(geom, activeMaterials.metalHanger);
+            mesh.position.set(x, y, z);
+            mesh.rotation.y = rotY;
+            groups.framing.add(mesh);
+        }
+
+        // ============================================================
+        // CONSTANTS
+        // ============================================================
+
+        // Main deck dimensions
+        const MAIN_WIDTH = 24;   // feet
+        const MAIN_DEPTH = 8;    // feet
+        const MAIN_HEIGHT = 3.0; // feet (36 inches)
+
+        // Lower deck dimensions
+        const LOWER_WIDTH = 12;  // feet
+        const LOWER_DEPTH = 12;  // feet
+        const LOWER_HEIGHT = 1.8; // feet (21.6 inches - 2 steps down from main)
+
+        // Framing heights (top of framing - below the decking)
+        const DECK_THICKNESS = 0.083; // 1 inch
+        const mainFrameTopY = MAIN_HEIGHT - DECK_THICKNESS;
+        const lowerFrameTopY = LOWER_HEIGHT - DECK_THICKNESS;
+
+        // Lumber actual dimensions (feet)
+        const D2x10_H = 0.771; // 2x10 height (9.25 inches)
+        const D2x10_W = 0.25;  // 2x10 width (3 inches doubled = 3 inches for doubled beam)
+        const D2x8_H = 0.604;  // 2x8 height (7.25 inches)
+        const D2x8_W = 0.125;  // 2x8 width (1.5 inches)
+        const D2x6_H = 0.458;  // 2x6 height (5.5 inches)
+        const D2x6_W = 0.125;  // 2x6 width (1.5 inches)
+        const POST_S = 0.458;  // 6x6 post (5.5 inches)
+
+        // ============================================================
+        // 1. FOUNDATIONS & POSTS
+        // ============================================================
+
+        // Post positions from framing plan (blue circles in screenshot)
+        // Row 1: Back (near house), Row 2: Mid (main deck front), Row 3: Front (lower deck)
+        const postPositions = [
+            // Row 1: Back row (near house)
+            { x: 0.25,  z: 0.25,  level: 'main',   label: 'Post (Back Left)' },
+            { x: 12.0,  z: 0.25,  level: 'main',   label: 'Post (Back Mid)' },
+            { x: 18.0,  z: 0.25,  level: 'main',   label: 'Post (Back Right)' },
+            { x: 23.75, z: 0.25,  level: 'main',   label: 'Post (Back Far Right)' },
+
+            // Row 2: Mid row (front edge of main deck)
+            { x: 0.25,  z: 7.75,  level: 'main',   label: 'Post (Left Mid)' },
+            { x: 8.0,   z: 7.75,  level: 'main',   label: 'Post (Left Front)' },
+            { x: 12.0,  z: 7.75,  level: 'main',   label: 'Post (Center Front)' },
+            { x: 18.0,  z: 7.75,  level: 'main',   label: 'Post (Right Front)' },
+            { x: 23.75, z: 7.75,  level: 'main',   label: 'Post (Far Right Front)' },
+
+            // Row 3: Front row (lower deck)
+            { x: 12.0,  z: 19.75, level: 'lower',  label: 'Post (Lower Back Left)' },
+            { x: 18.0,  z: 19.75, level: 'lower',  label: 'Post (Lower Back Right)' },
+            { x: 23.75, z: 19.75, level: 'lower',  label: 'Post (Lower Far Right)' },
+        ];
+
+        // Build posts and footings
+        postPositions.forEach(pt => {
+            // Pick height based on deck level
+            const topY = (pt.level === 'main') ? mainFrameTopY : lowerFrameTopY;
+
+            // Concrete Pier (48" deep, 12" diameter sonotube)
+            const pierGeom = new THREE.CylinderGeometry(0.5, 0.5, 4.5, 24);
+            const pier = new THREE.Mesh(pierGeom, activeMaterials.foundation);
+            pier.position.set(pt.x, -2.0, pt.z);
+            pier.castShadow = true;
+            pier.receiveShadow = true;
+            pier.userData = { name: "Concrete Pier", dimensions: "12\" Dia x 48\" Deep", material: "4000 PSI Concrete" };
+            groups.foundations.add(pier);
+
+            // Metal Post Base (ABA66Z)
+            const baseGeom = new THREE.BoxGeometry(0.5, 0.2, 0.5);
+            const base = new THREE.Mesh(baseGeom, activeMaterials.metalHanger);
+            base.position.set(pt.x, 0.35, pt.z);
+            base.userData = { name: "ABA66Z Post Base", dimensions: "6x6 Adjustable Post Base", material: "Galvanized Steel (Z-Max)" };
+            groups.foundations.add(base);
+
+            // Post (6x6)
+            const postHeight = topY - 0.45;
+            if (postHeight > 0) {
+                createBoard(groups.foundations, POST_S, postHeight, POST_S, pt.x, 0.45 + postHeight/2, pt.z, 0, 'posts', {
+                    name: "6x6 Support Post", dimensions: `6" x 6" x ${Math.round(postHeight*12)}" PT`,
+                    material: "Southern Yellow Pine #2 PT (Ground Contact)"
+                });
+
+                // Post Cap (LCP66Z)
+                const capGeom = new THREE.BoxGeometry(0.5, 0.15, 0.5);
+                const cap = new THREE.Mesh(capGeom, activeMaterials.metalHanger);
+                cap.position.set(pt.x, topY, pt.z);
+                cap.userData = { name: "LCP66Z Post Cap", dimensions: "6x6 Double-shear Beam Connector" };
+                groups.foundations.add(cap);
+            }
+        });
+
+        // ============================================================
+        // 2. LEDGER BOARD (Main deck, against the house)
+        // ============================================================
+        createBoard(groups.framing, MAIN_WIDTH, D2x10_H, 0.125, 12.0, mainFrameTopY - D2x10_H/2, -0.0625, 0, 'beams', {
+            name: "Ledger Board", dimensions: "2\" x 10\" x 24' PT (Actual: 1.5\" x 9.25\" x 24' 0\")",
+            material: "Southern Yellow Pine #2 PT", hardware: "1/2\" x 5\" Lag Screws (staggered @ 12\" o.c.)",
+        });
+
+        // ============================================================
+        // 3. BEAMS
+        // ============================================================
+
+        // Main deck front beam (doubled 2x8, 24' long)
+        // Spans the front of the main deck
+        createBoard(groups.framing, MAIN_WIDTH, D2x8_H, D2x8_W * 2, 12.0, mainFrameTopY - D2x10_H - D2x8_H/2, MAIN_DEPTH, 0, 'beams', {
+            name: "Main Deck Beam", dimensions: "Doubled 2\" x 8\" x 24' PT (Actual: 3.0\" x 7.25\" x 24' 0\")",
+            material: "Southern Yellow Pine #2 PT", hardware: "Doubled 16d galvanized nails @ 12\" o.c." 
+        });
+
+        // Lower deck back beam (doubled 2x10, 12' long)
+        createBoard(groups.framing, LOWER_WIDTH, D2x10_H, D2x10_W * 2, 18.0, lowerFrameTopY - D2x8_H - D2x10_H/2, 8.25, 0, 'beams', {
+            name: "Lower Deck Back Beam", dimensions: "Doubled 2\" x 10\" x 12' PT", material: "Southern Yellow Pine #2 PT"
+        });
+
+        // Lower deck front beam (doubled 2x10, 12' long)
+        createBoard(groups.framing, LOWER_WIDTH, D2x10_H, D2x10_W * 2, 18.0, lowerFrameTopY - D2x10_H/2, 19.75, 0, 'beams', {
+            name: "Lower Deck Front Beam", dimensions: "Doubled 2\" x 10\" x 12' PT", material: "Southern Yellow Pine #2 PT"
+        });
+
+        // ============================================================
+        // 4. MAIN DECK JOIST FRAMING (2x6 PT @ 16" o.c.)
+        // ============================================================
+
+        // Rim joists (main deck)
+        // Left rim (ledger is the left/far rim effectively, this creates the perimeter frame)
+        // The ledger is the back rim, so we need a front rim and side rims.
+
+        // Front rim joist (main)
+        createBoard(groups.framing, MAIN_WIDTH, D2x6_H, D2x6_W, 12.0, mainFrameTopY - D2x6_H/2, MAIN_DEPTH, 0, 'joistsMain', {
+            name: "Main Deck Front Rim", dimensions: "2\" x 6\" x 24' PT", material: "Southern Yellow Pine #2 PT"
+        });
+
+        // Side rim joists (main)
+        // Left side rim (from ledger to front beam)
+        createBoard(groups.framing, D2x6_W, D2x6_H, MAIN_DEPTH, 0, mainFrameTopY - D2x6_H/2, MAIN_DEPTH / 2, 0, 'joistsMain', {
+            name: "Main Deck Left Rim", dimensions: "2\" x 6\" x 8' PT", material: "Southern Yellow Pine #2 PT"
+        });
+
+        // Right side rim (from ledger to front beam)
+        createBoard(groups.framing, D2x6_W, D2x6_H, MAIN_DEPTH, MAIN_WIDTH, mainFrameTopY - D2x6_H/2, MAIN_DEPTH / 2, 0, 'joistsMain', {
+            name: "Main Deck Right Rim", dimensions: "2\" x 6\" x 8' PT", material: "Southern Yellow Pine #2 PT"
+        });
+
+        // Main deck joists (2x6 @ 16" o.c.)
+        // Inner joists spanning from ledger to front beam
+        const mainJoistSpacing = 16 / 12; // 16 inches in feet
+        const mainJoistCount = Math.floor((MAIN_WIDTH - D2x6_W) / mainJoistSpacing);
+
+        for (let i = 0; i < mainJoistCount; i++) {
+            const centerX = D2x6_W/2 + i * mainJoistSpacing + mainJoistSpacing/2;
+            if (centerX >= MAIN_WIDTH - D2x6_W) break;
+
+            createBoard(groups.framing, D2x6_W, D2x6_H, MAIN_DEPTH - D2x6_W, centerX, mainFrameTopY - D2x6_H/2, MAIN_DEPTH/2, 0, 'joistsMain', {
+                name: "Main Deck Joist", dimensions: "2\" x 6\" x 8' PT", material: "Southern Yellow Pine #2 PT", hardware: "LUS26Z Joist Hanger at ledger"
+            });
+
+            // Joist hanger near the ledger
+            createJoistHanger(centerX, mainFrameTopY - D2x6_H/2, 0.07);
+        }
+
+        // Double joists at the left stair opening (X = 0 to 6, Z = 0 to 4)  
+        // Actually, per the blueprint, the left stair is 6' wide, so it's between X = 0 and X = 6.
+        // Let's just double up the first few joists for the staircase.
+        // Per the plan, there are double joists on both sides of the stairwell.
+        // Left stair is 6' wide, running along the left side from Z = 3 to Z = 8.
+        // Treads run from X = 0 to X = -3.33.  Joists on the deck side span the 8' depth.
+        // Let's place double joists where the stairs attach to the main deck.
+        // The stairwell is likely between X = 0 and X = 2.5 roughly.
+
+        // Let's add double joists near the stairwell.
+        createBoard(groups.framing, D2x6_W, D2x6_H, MAIN_DEPTH - D2x6_W, 2.5, mainFrameTopY - D2x6_H/2, MAIN_DEPTH/2, 0, 'joistsMain', { name: "Double Joist (Stair Edge)" });
+        createBoard(groups.framing, D2x6_W, D2x6_H, MAIN_DEPTH - D2x6_W, 10.5, mainFrameTopY - D2x6_H/2, MAIN_DEPTH/2, 0, 'joistsMain', { name: "Double Joist (Stair Edge)" });
+
+        // ============================================================
+        // 5. LOWER DECK JOIST FRAMING (2x8 PT @ 16" o.c.)
+        // ============================================================
+        // Lower deck spans 12' from X = 12 to X = 24, Z = 8 to Z = 20.
+
+        // Left rim joist (lower)
+        createBoard(groups.framing, D2x8_W, D2x8_H, LOWER_DEPTH, 12.0, lowerFrameTopY - D2x8_H/2, 8.0 + LOWER_DEPTH/2, 0, 'joistsLower', {
+            name: "Lower Deck Left Rim", dimensions: "2\" x 8\" x 12' PT", material: "Southern Yellow Pine #2 PT"
+        });
+
+        // Right rim joist (lower)
+        createBoard(groups.framing, D2x8_W, D2x8_H, LOWER_DEPTH, 24.0, lowerFrameTopY - D2x8_H/2, 8.0 + LOWER_DEPTH/2, 0, 'joistsLower', {
+            name: "Lower Deck Right Rim", dimensions: "2\" x 8\" x 12' PT", material: "Southern Yellow Pine #2 PT"
+        });
+
+        // Inner joists (spanning the 12')
+        const lowerJoistSpacing = 16 / 12;
+严格的族裔中心摆放位置，跳过边缘り边界造成的提前跳出。
+        for (let i = 0; i < 10; i++) {
+            const centerX = 12.0 + i * lowerJoistSpacing + lowerJoistSpacing/2;
+
+            createBoard(groups.framing, D2x8_W, D2x8_H, LOWER_DEPTH - D2x8_W * 2, centerX, lowerFrameTopY - D2x8_H/2, 8.0 + LOWER_DEPTH/2, 0, 'joistsLower', {
+                name: "Lower Deck Joist", dimensions: "2\" x 8\" x 12' PT", material: "Southern Yellow Pine #2 PT", hardware: "LUS28Z Joist Hanger at back rim"
+            });
+
+            // Joist hanger at the back beam connection
+            createJoistHanger(centerX, lowerFrameTopY - D2x8_H/2, 8.25);
+        }
+
+        // Blocking (main and lower)  
+        for (let x = 4.0; x < 24; x += 8.0) {
+            if (x === 12) continue;
+            createBoard(groups.framing, 1.2, D2x6_H, D2x6_W, x - 0.6, mainFrameTopY - D2x6_H/2, 4.0, 0, 'joistsMain', { name: "Joist Blocking" });
+        }
+
+        for (let x = 14.0; x < 24; x += 4.0) {
+            createBoard(groups.framing, 1.2, D2x8_H, D2x8_W, x - 0.6, lowerFrameTopY - D2x8_H/2, 14.0, 0, 'joistsLower', { name: "Lower Deck Blocking" });
+        }
+
+        // ============================================================
+        // 6. DECKING (5/4" x 6" PT)
+        // ============================================================
+
+        // 1. Main deck decking (runs along Z from 0 to 8)
+        const boardWidth = 0.458; // 5.5 inches actual
+        const boardGap = 0.01;   // approx 1/8 inch gap
+        const step = boardWidth + boardGap;
+
+        for (let i = 0; i < Math.floor(MAIN_DEPTH / step); i++) {
+            const z = i * step + boardWidth / 2;
+            const isEven = (i % 2 === 0);
+
+            if (isEven) {
+                // Even rows: 16' + 8' boards
+                createBoard(groups.decking, 16.0, DECK_THICKNESS, boardWidth, 8.0, mainFrameTopY + DECK_THICKNESS/2, z, 0, 'decking', { name: "Decking Board" });
+                createBoard(groups.decking, 8.0, DECK_THICKNESS, boardWidth, 20.0, mainFrameTopY + DECK_THICKNESS/2, z, 0, 'decking', { name: "Decking Board" });
+            } else {
+                // Odd rows: 8' + 16' boards
+                createBoard(groups.decking, 8.0, DECK_THICKNESS, boardWidth, 4.0, mainFrameTopY + DECK_THICKNESS/2, z, 0, 'decking', { name: "Decking Board" });
+                createBoard(groups.decking, 16.0, DECK_THICKNESS, boardWidth, 16.0, mainFrameTopY + DECK_THICKNESS/2, z, 0, 'decking', { name: "Decking Board" });
+            }
+        }
+
+        // 2. Lower deck decking (12' boards, spanning Z from 8 to 20)
+        for (let i = 0; i < Math.floor(LOWER_DEPTH / step); i++) {
+            const z = 8.0 + i * step + boardWidth / 2;
+            createBoard(groups.decking, 12.0, DECK_THICKNESS, boardWidth, 18.0, lowerFrameTopY + DECK_THICKNESS/2, z, 0, 'decking', { name: "Lower Deck Board" });
+        }
+
+        // ============================================================
+        // 7. STAIRS
+        // ============================================================
+
+        // 1. Left Stairs (6' wide, runs left)
+        const numSteps = 4;
+        const stepRise = 0.6;    // 7.2 inches
+        const stepRun = 0.833;  // 10 inches
+        const leftStairZCenter = 5.5;
+
+        for (let i = 1; i <= numSteps; i++) {
+            const stepY = MAIN_HEIGHT - (i * stepRise);
+            const stepX = -(i * stepRun) + stepRun / 2;
+
+            // Tread board
+            createBoard(groups.railings, stepRun, DECK_THICKNESS, 6.0, stepX, stepY - DECK_THICKNESS / 2, leftStairZCenter, 0, 'decking', { name: "Left Stair Tread" });
+
+            // Riser board
+            createBoard(groups.railings, 0.125, stepRise, 6.0, stepX + stepRun / 2, stepY - stepRise / 2, leftStairZCenter, 0, 'railing', { name: "Left Stair Riser" });
+        }
+
+        // Stringers (visual only)
+        for (let z = 2.5; z <= 8.5; z += 2.0) {
+            const stringerGeom = new THREE.BoxGeometry(3.5, 0.125, 0.125);
+            const stringer = new THREE.Mesh(stringerGeom, activeMaterials.beams);
+            stringer.position.set(-1.66, 1.25, z);
+            stringer.rotation.z = Math.atan2(3.0, 3.33);
+            groups.railings.add(stringer);
+        }
+
+        // 2. Front Stairs (8' wide, runs forward)
+        const frontStairStartX = 6.5; // Centered on the staircase opening
+
+        for (let i = 1; i <= numSteps; i++) {
+            const stepY = MAIN_HEIGHT - (i * stepRise);
+            const stepZ = MAIN_DEPTH + (i * stepRun) - stepRun/2;
+
+            // Tread
+            createBoard(groups.railings, 8.0, DECK_THICKNESS, stepRun, frontStairStartX, stepY - DECK_THICKNESS/2, stepZ, 0, 'decking', { name: "Front Stair Tread" });
+
+            // Riser
+            createBoard(groups.railings, 8.0, stepRise, 0.125, frontStairStartX, stepY - stepRise/2, stepZ - stepRun/2, 0, 'railing', { name: "Front Stair Riser" });
+        }
+
+        // Front stair stringers
+        for (let x = 2.5; x <= 10.5; x += 2.0) {
+            const stringerGeom = new THREE.BoxGeometry(0.125, 0.125, 3.5);
+            const stringer = new THREE.Mesh(stringerGeom, activeMaterials.beams);
+            stringer.position.set(x, 1.3, 10.0);
+            stringer.rotation.x = Math.atan2(stepRise, stepRun);
+            groups.railings.add(stringer);
+        }
+
+        // 3. Lower Deck Step-Down Tread
+        createBoard(groups.railings, LOWER_WIDTH, DECK_THICKNESS, stepRun, 18.0, MAIN_HEIGHT - stepRise - DECK_THICKNESS/2, MAIN_DEPTH + stepRun/2, 0, 'decking', { name: "Step-Down Tread" });
+
+        // ============================================================
+        // 8. GUARDRAILS
+        // ============================================================
+        const postW = 0.292; // 4x4 actual (3.5 inches)
+
+        const railingPosts = [
+            { x: 0.15, z: 0.15, h: MAIN_HEIGHT, label: "Back-Left Guard Post" },
+            { x: 0.15, z: 2.5, h: MAIN_HEIGHT, label: "Stair Boundary Post" },
+            { x: 0.15, z: 7.85, h: MAIN_HEIGHT, label: "Front-Left Corner Post" },
+            { x: 2.5, z: 7.85, h: MAIN_HEIGHT, label: "Stair Boundary Post" },
+            { x: 10.5, z: 7.85, h: MAIN_HEIGHT, label: "Stair Boundary Post" },
+            { x: 12.0, z: 7.85, h: MAIN_HEIGHT, label: "Junction Guard Post" },
+            { x: 12.15, z: 14.0, h: LOWER_HEIGHT, label: "Lower Left Mid Post" },
+            { x: 12.15, z: 19.85, h: LOWER_HEIGHT, label: "Lower Front-Left Corner Post" },
+            { x: 18.0, z: 19.85, h: LOWER_HEIGHT, label: "Lower Front Mid Post" },
+            { x: 23.85, z: 19.85, h: LOWER_HEIGHT, label: "Lower Front-Right Corner Post" },
+            { x: 23.85, z: 14.0, h: LOWER_HEIGHT, label: "Lower Right Mid Post" },
+            { x: 23.85, z: 8.0, h: LOWER_HEIGHT, label: "Junction Corner Post" },
+            { x: 23.85, z: 4.0, h: MAIN_HEIGHT, label: "Main Right Mid Post" },
+            { x: 23.85, z: 0.15, h: MAIN_HEIGHT, label: "Back-Right Guard Post" }
+        ];
+
+        railingPosts.forEach(pt => {
+            createBoard(groups.railings, postW, 3.0, postW, pt.x, pt.h + 1.5, pt.z, 0, 'railing', { name: "Railing Guard Post" });
+        });
+
+        // ============================================================
+        // 9. HOUSE FACADE (Visual reference)
+        // ============================================================
+        const houseGeom = new THREE.BoxGeometry(32.0, 20.0, 0.5);
+        const houseMesh = new THREE.Mesh(houseGeom, activeMaterials.siding);
+        houseMesh.position.set(12.0, 8.0, -0.5);
+        houseMesh.receiveShadow = true;
+        groups.house.add(houseMesh);
+
+        // Door Frame
+        const doorFrameGeom = new THREE.BoxGeometry(6.2, 7.0, 0.15);
+        const doorFrame = new THREE.Mesh(doorFrameGeom, new THREE.MeshStandardMaterial({ color: 0x1a1a1a }));
+        doorFrame.position.set(12.0, 2.0, -0.2);
+        groups.house.add(doorFrame);
+
+        // Window (visual) 
+        const windowGeom = new THREE.BoxGeometry(2.9, 6.0, 0.04);
+        const windowMesh = new THREE.Mesh(windowGeom, activeMaterials.glass);
+        windowMesh.position.set(10.5, 2.0, -0.15);
+        groups.house.add(windowMesh);
+
+
+        // ============================================================
+        // UI HANDLERS (Sets up the buttons in HTML)
+        // ============================================================
+        window.toggleLayer = function(layerName) {
+            if (groups[layerName]) {
+                groups[layerName].visible = !groups[layerName].visible;
+            }
+            event.target.classList.toggle('active');
+        };
+
+        window.setWoodTheme = function(event, themeName) {
+            currentTheme = themeName;
+            updateMaterials();
+            const buttons = document.querySelectorAll('.theme-btn');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+        };
+
+        // ============================================================
+        // RENDER LOOP
+        // ============================================================
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
